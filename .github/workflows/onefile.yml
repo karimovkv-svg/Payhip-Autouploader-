@@ -1,0 +1,210 @@
+name: One-file Android APK (build & release)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+      - name: SDK packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | sdkmanager --licenses
+      - name: Materialize Android project
+        run: |
+          set -e
+          mkdir -p app/src/main/java/com/karimov/templates
+          mkdir -p app/src/main/res/{layout,values,xml,mipmap-anydpi-v26}
+          printf '%s\n' "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = \"PayhipAutouploader\"
+          include(\":app\")" > settings.gradle.kts
+          printf '%s\n' "plugins {
+              id(\"com.android.application\") version \"8.5.2\" apply false
+              id(\"org.jetbrains.kotlin.android\") version \"1.9.24\" apply false
+            }" > build.gradle.kts
+          printf '%s\n' "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true" > gradle.properties
+          printf '%s\n' "plugins { id(\"com.android.application\"); id(\"org.jetbrains.kotlin.android\") }
+          android {
+            namespace = \"com.karimov.templates\"
+            compileSdk = 34
+            defaultConfig {
+              applicationId = \"com.karimov.templates\"
+              minSdk = 26
+              targetSdk = 34
+              versionCode = 1
+              versionName = \"1.0\"
+              testInstrumentationRunner = \"androidx.test.runner.AndroidJUnitRunner\"
+              resourceConfigurations += listOf(\"en\",\"ru\",\"uk\")
+            }
+            buildTypes {
+              release { isMinifyEnabled = false
+                proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")
+              }
+              debug { isMinifyEnabled = false }
+            }
+            buildFeatures { viewBinding = true }
+          }
+          dependencies {
+            implementation(\"androidx.core:core-ktx:1.13.1\")
+            implementation(\"androidx.appcompat:appcompat:1.7.0\")
+            implementation(\"com.google.android.material:material:1.12.0\")
+            implementation(\"androidx.constraintlayout:constraintlayout:2.1.4\")
+            implementation(\"androidx.webkit:webkit:1.11.0\")
+            implementation(\"androidx.activity:activity-ktx:1.9.2\")
+          }" > app/build.gradle.kts
+          printf '%s\n' "# Keep default" > app/proguard-rules.pro
+          cat > app/src/main/AndroidManifest.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application
+                android:allowBackup="true"
+                android:label="Payhip Autouploader"
+                android:icon="@mipmap/ic_launcher"
+                android:roundIcon="@mipmap/ic_launcher_round"
+                android:usesCleartextTraffic="true"
+                android:theme="@style/Theme.Material3.DayNight.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+              <provider
+                  android:name="androidx.core.content.FileProvider"
+                  android:authorities="com.karimov.templates.fileprovider"
+                  android:exported="false"
+                  android:grantUriPermissions="true">
+                <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths" />
+              </provider>
+            </application>
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+          </manifest>
+          XML
+          cat > app/src/main/res/layout/activity_main.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent">
+            <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent"/>
+            <Button android:id="@+id/btnStart" android:layout_width="wrap_content" android:layout_height="56dp"
+              android:text="LAUNCH" android:layout_gravity="bottom|end" android:layout_margin="16dp"
+              android:backgroundTint="#2563EB" android:textAllCaps="true"/>
+          </androidx.coordinatorlayout.widget.CoordinatorLayout>
+          XML
+          printf '%s\n' '<resources><string name="app_name">Payhip Autouploader</string></resources>' > app/src/main/res/values/strings.xml
+          cat > app/src/main/res/xml/filepaths.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <cache-path name="cache" path="." />
+            <files-path name="files" path="." />
+          </paths>
+          XML
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#2563EB" android:pathData="M0,0h108v108h-108z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M24,54h60v10H24z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M24,38h60v10H24z"/>
+          </vector>
+          XML
+          cp app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          cat > app/src/main/java/com/karimov/templates/MainActivity.kt <<'KOT'
+          package com.karimov.templates
+          import android.annotation.SuppressLint
+          import android.net.Uri
+          import android.os.Bundle
+          import android.webkit.*
+          import androidx.activity.ComponentActivity
+          import androidx.core.content.FileProvider
+          import java.io.File
+          import java.io.FileOutputStream
+          import java.util.ArrayDeque
+          class MainActivity : ComponentActivity() {
+              private lateinit var web: WebView
+              private var filePathCallback: ValueCallback<Array<Uri>>? = null
+              private var uploadQueue: ArrayDeque<Uri> = ArrayDeque()
+              private fun writeDemo(name:String, size:Int, b:Byte): Uri {
+                  val f = File(cacheDir, name)
+                  FileOutputStream(f).use { it.write(ByteArray(size){b}) }
+                  return FileProvider.getUriForFile(this, "com.karimov.templates.fileprovider", f)
+              }
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  web = WebView(this)
+                  setContentView(web)
+                  web.settings.javaScriptEnabled = true
+                  web.settings.domStorageEnabled = true
+                  web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                  CookieManager.getInstance().setAcceptCookie(true)
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+                  uploadQueue.add(writeDemo("cover.png", 2048, 0x7F))
+                  uploadQueue.add(writeDemo("bundle.zip", 4096, 0x5A))
+                  web.webViewClient = object : WebViewClient() {
+                      override fun onPageFinished(view: WebView?, url: String?) {
+                          super.onPageFinished(view, url)
+                          if (url!=null && url.contains("payhip.com") && url.contains("dashboard") && !url.contains("/products/new")) {
+                              web.loadUrl("https://payhip.com/products/new")
+                          }
+                      }
+                  }
+                  web.webChromeClient = object : WebChromeClient() {
+                      override fun onShowFileChooser(v: WebView?, cb: ValueCallback<Array<Uri>>?, p: FileChooserParams?): Boolean {
+                          val next = uploadQueue.removeFirstOrNull()
+                          cb?.onReceiveValue(if(next!=null) arrayOf(next) else null)
+                          return true
+                      }
+                  }
+                  val html = """
+                    <html><body style='font-family:sans-serif'>
+                    <p>Login to Payhip, then press the button below.</p>
+                    <button onclick="(function(){
+                      function type(el,t){ if(!el)return; el.focus(); el.value=''; el.dispatchEvent(new Event('input',{bubbles:true})); el.value=t; el.dispatchEvent(new Event('input',{bubbles:true})); }
+                      if (location.pathname!=='/products/new'){ location.href='/products/new'; return; }
+                      var title=document.querySelector('input[name=\\'title\\']');
+                      var price=document.querySelector('input[name=\\'price\\']');
+                      var desc=document.querySelector('textarea,div[contenteditable=\\'true\\']');
+                      type(title,'20-in-1 Spreadsheet Pro Bundle — Karimov Templates');
+                      type(price,'49');
+                      var text='20 Excel/Google Sheets templates. Refund 14 days. Support: karimov.k.v@gmail.com';
+                      if(desc){ if(desc.tagName.toLowerCase()==='textarea'){ type(desc,text); } else { desc.innerText=text; desc.dispatchEvent(new Event('input',{bubbles:true})); } }
+                      var cover=document.querySelector('input[type=\\'file\\'][accept*=\\'image\\']'); if(cover) cover.click();
+                      setTimeout(function(){ var file=document.querySelector('input[type=\\'file\\']:not([accept*=\\'image\\'])'); if(file) file.click(); }, 1200);
+                      setTimeout(function(){ var b=[...document.querySelectorAll('button')].find(x=>/Publish|Save|Create/i.test(x.textContent||'')); if(b) b.click(); }, 3500);
+                      setTimeout(function(){ location.href='/coupons'; setTimeout(function(){ var add=[...document.querySelectorAll('a,button')].find(x=>/Add Coupon|New Coupon/i.test(x.textContent||'')); if(add) add.click(); setTimeout(function(){ function t2(e,t){ if(!e)return; e.focus(); e.value=''; e.dispatchEvent(new Event('input',{bubbles:true})); e.value=t; e.dispatchEvent(new Event('input',{bubbles:true})); } t2(document.querySelector('input[name=\\'code\\']'),'LAUNCH20'); t2(document.querySelector('input[name=\\'discount\\']'),'20'); var s=[...document.querySelectorAll('button')].find(x=>/Create|Save/i.test(x.textContent||'')); if(s) s.click(); },1000); },1000); },6000);
+                    })()">LAUNCH</button>
+                    <script>location.href='https://payhip.com/login';</script>
+                    </body></html>
+                  """.trimIndent()
+                  web.loadDataWithBaseURL("https://payhip.com/", html, "text/html", "utf-8", null)
+              }
+          }
+          KOT
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
+      - name: Build APK
+        run: gradle assembleDebug -x lint --no-daemon
+      - name: Release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.${{ github.run_number }}
+          name: Payhip Autouploader APK
+          body: Debug APK for installing/testing.
+          files: app/build/outputs/apk/debug/app-debug.apk
